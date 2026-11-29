@@ -269,12 +269,13 @@ fun GamesScreen(
                                     selected = game.selectionKey == selected
                                 ) { info ->
                                     selected = info.selectionKey
+                                    val gameId = info.applicationId
                                     val string = Json.encodeToString(
-                                        if (info.applicationId != null) RpcConfig(
+                                        if (gameId != null) RpcConfig(
                                             // A game from Discord's detectable list: send its real
                                             // application id so the profile shows the actual game.
                                             name = info.game_title,
-                                            applicationId = info.applicationId,
+                                            applicationId = gameId,
                                             timestampsStart = System.currentTimeMillis().toString(),
                                             status = "dnd",
                                             largeImg = info.large_image ?: "",
