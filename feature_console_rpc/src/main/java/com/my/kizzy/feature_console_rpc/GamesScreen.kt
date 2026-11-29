@@ -21,7 +21,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.my.kizzy.domain.model.Game
+import com.my.kizzy.domain.model.GamePlatform
 import com.my.kizzy.domain.model.rpc.RpcConfig
 import com.my.kizzy.feature_rpc_base.services.AppDetectionService
 import com.my.kizzy.feature_rpc_base.services.CustomRpcService
@@ -82,6 +86,8 @@ fun GamesScreen(
     state: GamesState,
     serviceEnabled: Boolean,
     isSearchBarVisible: Boolean,
+    selectedPlatform: String? = null,
+    availablePlatforms: List<String> = GamePlatform.ALL,
 ) {
     var selected by remember {
         mutableStateOf("")
@@ -209,15 +215,30 @@ fun GamesScreen(
                                 )
                             }
                         }
+                        PlatformFilterRow(
+                            platforms = availablePlatforms,
+                            selected = selectedPlatform,
+                            onSelect = { onEvent(UiEvent.SelectPlatform(it)) }
+                        )
                         LazyColumn {
                             items(state.games) { game ->
                                 SingleChoiceGameItem(
                                     game = game,
-                                    selected = game.game_title == selected
+                                    selected = game.selectionKey == selected
                                 ) { info ->
-                                    selected = game.game_title
+                                    selected = info.selectionKey
                                     val string = Json.encodeToString(
-                                        RpcConfig(
+                                        if (info.applicationId != null) RpcConfig(
+                                            // A game from Discord's detectable list: send its real
+                                            // application id so the profile shows the actual game.
+                                            name = info.game_title,
+                                            applicationId = info.applicationId,
+                                            timestampsStart = System.currentTimeMillis().toString(),
+                                            status = "dnd",
+                                            largeImg = info.large_image ?: "",
+                                            largeText = info.game_title,
+                                            type = "0",
+                                        ) else RpcConfig(
                                             name = info.platform,
                                             details = info.game_title,
                                             timestampsStart = System.currentTimeMillis().toString(),
@@ -237,6 +258,35 @@ fun GamesScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Identifies the selected game: detectable games by their id, presets by platform and title. */
+private val Game.selectionKey: String
+    get() = applicationId ?: "preset:$platform:$game_title"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlatformFilterRow(platforms: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)
+    ) {
+        item {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text(stringResource(id = R.string.games_filter_all)) }
+            )
+        }
+        items(platforms) { platform ->
+            FilterChip(
+                selected = selected == platform,
+                onClick = { onSelect(if (selected == platform) null else platform) },
+                label = { Text(platform) }
+            )
         }
     }
 }
@@ -305,14 +355,25 @@ fun SingleChoiceGameItem(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (game.platformGroups.isNotEmpty()) {
+                    Text(
+                        text = game.platformGroups.joinToString(" · "),
+                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            AsyncImage(
-                model = game.small_image,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape),
-                contentDescription = game.platform
-            )
+            if (game.small_image.isNotEmpty()) {
+                AsyncImage(
+                    model = game.small_image,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape),
+                    contentDescription = game.platform
+                )
+            }
         }
     }
 }

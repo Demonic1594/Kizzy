@@ -58,4 +58,7 @@ data class RpcConfig(
     val partyMaxSize: String = "",
     @SerialName("platform")
     val platform: String = "",
+    /** Discord application id to send the activity as. Blank keeps the user's custom id setting. */
+    @SerialName("applicationId")
+    val applicationId: String = "",
 )

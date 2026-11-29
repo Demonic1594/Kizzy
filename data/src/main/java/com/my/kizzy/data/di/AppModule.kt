@@ -19,7 +19,9 @@ import com.my.kizzy.data.remote.Discord
 import com.my.kizzy.data.remote.Github
 import com.my.kizzy.data.remote.Imgur
 import com.my.kizzy.data.remote.ImgurApiService
+import com.my.kizzy.data.repository.DetectableGamesRepositoryImpl
 import com.my.kizzy.data.repository.KizzyRepositoryImpl
+import com.my.kizzy.domain.repository.DetectableGamesRepository
 import com.my.kizzy.domain.repository.KizzyRepository
 import dagger.Module
 import dagger.Provides
@@ -99,4 +101,10 @@ object AppModule {
     ): KizzyRepository {
         return KizzyRepositoryImpl(apiService, imgurApiService)
     }
+
+    @Provides
+    @Singleton
+    fun providesDetectableGamesRepository(
+        impl: DetectableGamesRepositoryImpl
+    ): DetectableGamesRepository = impl
 }

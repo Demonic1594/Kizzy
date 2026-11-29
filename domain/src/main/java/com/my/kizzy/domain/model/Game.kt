@@ -31,5 +31,10 @@ data class Game(
     val platform: String,
     val small_image: String,
     val large_image: String?,
-    val game_title: String
+    val game_title: String,
+    /** Real Discord application id for games from Discord's detectable list, null for preset console games. */
+    val applicationId: String? = null,
+    val aliases: List<String> = emptyList(),
+    /** Platform groups from [GamePlatform], used by the platform filter. */
+    val platformGroups: List<String> = emptyList(),
 )

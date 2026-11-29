@@ -212,7 +212,9 @@ internal fun ComponentActivity.Kizzy(
                     onEvent = { viewModel.onUiEvent(it) },
                     isSearchBarVisible = viewModel.isSearchBarVisible.value,
                     state = viewModel.state.value,
-                    serviceEnabled = AppUtils.customRpcRunning()
+                    serviceEnabled = AppUtils.customRpcRunning(),
+                    selectedPlatform = viewModel.selectedPlatform.value,
+                    availablePlatforms = viewModel.availablePlatforms.value,
                 )
             }
             animatedComposable(Routes.LANGUAGES) {

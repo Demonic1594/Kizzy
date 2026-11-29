@@ -200,6 +200,24 @@ class KizzyRPC(
         return this
     }
 
+    /**
+     * Discord application id the activity is sent as. A real game's id (from
+     * Discord's detectable list) makes the profile show that game. Null or blank
+     * goes back to the id from settings.
+     */
+    fun setApplicationId(applicationId: String?): KizzyRPC {
+        this.applicationIdNumber = applicationId?.takeIf { it.isNotBlank() }
+            ?: Prefs[Prefs.CUSTOM_ACTIVITY_APPLICATION_ID, Constants.APPLICATION_ID]
+        return this
+    }
+
+    /** Removes buttons set earlier, so a reused instance doesn't pile them up. */
+    fun clearButtons(): KizzyRPC {
+        buttons.clear()
+        buttonUrl.clear()
+        return this
+    }
+
     /** Platform type for profile xbox,playstation,pc,ios,android etc.
      *
      * @param platform

@@ -21,12 +21,16 @@ import android.app.Service
 import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 import android.os.Build
 import android.os.IBinder
 import com.blankj.utilcode.util.AppUtils
 import com.my.kizzy.data.rpc.KizzyRPC
 import com.my.kizzy.data.rpc.RpcImage
+import com.my.kizzy.domain.detectable.DetectableGameMatcher
+import com.my.kizzy.domain.model.DetectableGame
+import com.my.kizzy.domain.repository.DetectableGamesRepository
 import com.my.kizzy.domain.model.rpc.RpcButtons
 import com.my.kizzy.feature_rpc_base.Constants
 import com.my.kizzy.feature_rpc_base.setLargeIcon
@@ -57,6 +61,13 @@ class AppDetectionService : Service() {
 
     @Inject
     lateinit var notificationManager: NotificationManager
+
+    @Inject
+    lateinit var detectableGamesRepository: DetectableGamesRepository
+
+    /** Null until Discord's games list has loaded, or if it couldn't be loaded. */
+    @Volatile
+    private var gameMatcher: DetectableGameMatcher? = null
 
     private lateinit var pendingIntent: PendingIntent
 
@@ -108,7 +119,10 @@ class AppDetectionService : Service() {
         }
 
         val rpcButtons = getRpcButtons()
+        val autoDetectGames = Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES, true]
 
+        // Load the games list on its own, so app detection doesn't wait for a download.
+        scope.launch { gameMatcher = loadGameMatcher() }
         scope.launch {
             while (isActive) {
                 val queryUsageStats = getUsageStats()
@@ -116,13 +130,41 @@ class AppDetectionService : Service() {
                 if (queryUsageStats != null && queryUsageStats.size > 1) {
                     val packageName = getLatestPackageName(queryUsageStats)
                     if (packageName != null && packageName !in EXCLUDED_APPS) {
-                        handleValidPackage(packageName, enabledPackages, rpcButtons)
+                        handleValidPackage(packageName, enabledPackages, rpcButtons, autoDetectGames)
                     }
                 }
                 delay(5000)
             }
         }
     }
+
+    /** Uses the cached list when there is one, so detection works offline; downloads it otherwise. */
+    private suspend fun loadGameMatcher(): DetectableGameMatcher? {
+        val games = detectableGamesRepository.getCachedDetectableGames().ifEmpty {
+            runCatching { detectableGamesRepository.getDetectableGames() }.getOrDefault(emptyList())
+        }
+        return games.takeIf { it.isNotEmpty() }?.let { DetectableGameMatcher(it) }
+    }
+
+    /**
+     * Finds the Discord game for [packageName], the way Discord links mobile games:
+     * by Google Play package first, then by app name. An app the user didn't turn on
+     * is only matched by name when Android marks it as a game, so apps that happen
+     * to share a name with a desktop program (Calculator, Firefox) aren't shown.
+     */
+    private fun findGame(packageName: String, userEnabled: Boolean, autoDetect: Boolean): DetectableGame? {
+        val matcher = gameMatcher ?: return null
+        matcher.matchPackage(packageName)?.let { return it.takeIf { userEnabled || autoDetect } }
+        if (!userEnabled && !(autoDetect && isGameApp(packageName))) return null
+        val appName = AppUtils.getAppName(packageName)?.takeIf { it.isNotBlank() } ?: return null
+        return matcher.matchName(appName)
+    }
+
+    private fun isGameApp(packageName: String): Boolean = runCatching {
+        val info = packageManager.getApplicationInfo(packageName, 0)
+        @Suppress("DEPRECATION")
+        info.category == ApplicationInfo.CATEGORY_GAME || info.flags and ApplicationInfo.FLAG_IS_GAME != 0
+    }.getOrDefault(false)
 
     private fun getEnabledPackages(): List<String> {
         val apps = Prefs[Prefs.ENABLED_APPS, "[]"]
@@ -156,37 +198,53 @@ class AppDetectionService : Service() {
         packageName: String,
         enabledPackages: List<String>,
         rpcButtons: RpcButtons,
+        autoDetectGames: Boolean,
     ) {
-        if (packageName in enabledPackages && packageName != runningPackage) {
-            handleEnabledPackage(packageName, rpcButtons)
+        if (packageName == runningPackage) return
+        val userEnabled = packageName in enabledPackages
+        val game = findGame(packageName, userEnabled, autoDetectGames)
+        if (userEnabled || game != null) {
+            handleEnabledPackage(packageName, rpcButtons, game)
             runningPackage = packageName
-        } else if (packageName != runningPackage) {
+        } else {
             handleDisabledPackage()
             runningPackage = ""
         }
     }
 
-    private suspend fun handleEnabledPackage(packageName: String, rpcButtons: RpcButtons) {
-        if (!kizzyRPC.isRpcRunning()) {
-            kizzyRPC.apply {
-                setName(AppUtils.getAppName(packageName))
-                setStartTimestamps(System.currentTimeMillis())
-                setStatus(Prefs[Prefs.CUSTOM_ACTIVITY_STATUS, "dnd"])
-                setLargeImage(RpcImage.ApplicationIcon(packageName, this@AppDetectionService))
-                if (Prefs[Prefs.USE_RPC_BUTTONS, false]) {
-                    with(rpcButtons) {
-                        setButton1(button1.takeIf { it.isNotEmpty() })
-                        setButton1URL(button1Url.takeIf { it.isNotEmpty() })
-                        setButton2(button2.takeIf { it.isNotEmpty() })
-                        setButton2URL(button2Url.takeIf { it.isNotEmpty() })
-                    }
+    private suspend fun handleEnabledPackage(
+        packageName: String,
+        rpcButtons: RpcButtons,
+        game: DetectableGame?,
+    ) {
+        // Switching straight from one app to another: replace the old presence.
+        if (kizzyRPC.isRpcRunning()) kizzyRPC.closeRPC()
+        val gameImage = game?.imageUrl
+        kizzyRPC.apply {
+            clearButtons()
+            // A matched game is sent as the real Discord application, so the
+            // profile shows that game just like desktop detection does.
+            setApplicationId(game?.id)
+            setName(game?.name ?: AppUtils.getAppName(packageName))
+            setStartTimestamps(System.currentTimeMillis())
+            setStatus(Prefs[Prefs.CUSTOM_ACTIVITY_STATUS, "dnd"])
+            setLargeImage(
+                if (gameImage != null) RpcImage.ExternalImage(gameImage)
+                else RpcImage.ApplicationIcon(packageName, this@AppDetectionService)
+            )
+            if (Prefs[Prefs.USE_RPC_BUTTONS, false]) {
+                with(rpcButtons) {
+                    setButton1(button1.takeIf { it.isNotEmpty() })
+                    setButton1URL(button1Url.takeIf { it.isNotEmpty() })
+                    setButton2(button2.takeIf { it.isNotEmpty() })
+                    setButton2URL(button2Url.takeIf { it.isNotEmpty() })
                 }
-                build()
             }
+            build()
         }
         notificationManager.notify(
             Constants.NOTIFICATION_ID, notificationBuilder
-                .setContentText(packageName)
+                .setContentText(game?.name ?: packageName)
                 .setLargeIcon(
                     rpcImage = RpcImage.ApplicationIcon(packageName, this@AppDetectionService),
                     context = this@AppDetectionService

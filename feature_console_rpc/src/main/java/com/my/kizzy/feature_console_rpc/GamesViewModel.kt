@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.my.kizzy.domain.model.Game
+import com.my.kizzy.domain.model.GamePlatform
 import com.my.kizzy.domain.model.Resource
 import com.my.kizzy.domain.use_case.get_games.GetGamesUseCase
 import com.my.kizzy.resources.R
@@ -41,6 +42,10 @@ class GamesViewModel @Inject constructor(
     val state: State<GamesState> = _state
     private val games = mutableListOf<Game>()
     val isSearchBarVisible = mutableStateOf(false)
+    val selectedPlatform = mutableStateOf<String?>(null)
+    /** Platform filters that have at least one game, in [GamePlatform.ALL] order. */
+    val availablePlatforms = mutableStateOf<List<String>>(emptyList())
+    private var query = ""
 
     private var searchJob: Job? = null
 
@@ -48,12 +53,15 @@ class GamesViewModel @Inject constructor(
         getGames()
     }
 
-    private fun getGames() {
-        getGamesUseCase().onEach { result ->
+    private fun getGames(forceRefresh: Boolean = false) {
+        getGamesUseCase(forceRefresh).onEach { result ->
             when (result) {
                 is Resource.Success -> {
-                    _state.value = GamesState.Success(games = result.data ?: emptyList())
+                    games.clear()
                     games.addAll(result.data ?: emptyList())
+                    val present = games.flatMapTo(HashSet()) { it.platformGroups }
+                    availablePlatforms.value = GamePlatform.ALL.filter { it in present }
+                    applyFilters()
                 }
 
                 is Resource.Error -> {
@@ -74,7 +82,11 @@ class GamesViewModel @Inject constructor(
             UiEvent.CloseSearchBar -> isSearchBarVisible.value = false
             UiEvent.OpenSearchBar -> isSearchBarVisible.value = true
             is UiEvent.Search -> onSearch(uiEvent.query)
-            UiEvent.TryAgain -> getGames()
+            is UiEvent.SelectPlatform -> {
+                selectedPlatform.value = uiEvent.platform
+                applyFilters()
+            }
+            UiEvent.TryAgain -> getGames(forceRefresh = true)
         }
     }
 
@@ -82,24 +94,19 @@ class GamesViewModel @Inject constructor(
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             delay(500)
-            searchForGame(query)
+            this@GamesViewModel.query = query
+            applyFilters()
         }
     }
 
-    private fun searchForGame(query: String) = if (query == "")
-        _state.value = GamesState.Success(games = games)
-    else {
-        val newList = games.filter {
-            it.game_title.contains(query, ignoreCase = true)
+    private fun applyFilters() {
+        val platform = selectedPlatform.value
+        val q = query.trim()
+        val filtered = games.filter { game ->
+            (platform == null || platform in game.platformGroups) &&
+                (q.isEmpty() || game.game_title.contains(q, ignoreCase = true) ||
+                    game.aliases.any { it.contains(q, ignoreCase = true) })
         }
-        _state.value = GamesState.Success(games = newList)
+        _state.value = GamesState.Success(games = filtered)
     }
 }
-
-
-
-
-
-
-
-

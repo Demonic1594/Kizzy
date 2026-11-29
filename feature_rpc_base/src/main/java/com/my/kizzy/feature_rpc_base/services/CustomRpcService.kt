@@ -101,6 +101,7 @@ class CustomRpcService : Service() {
                         setStatus(it.status.ifEmpty { "online" })
                         setType(it.type.toIntOrNull() ?: 0)
                         setPlatform(it.platform.ifEmpty { null })
+                        setApplicationId(it.applicationId.ifEmpty { null })
                         setStartTimestamps(it.timestampsStart.toLongOrNull())
                         setStopTimestamps(it.timestampsStop.toLongOrNull())
                         setButton1(it.button1.ifEmpty { null })
