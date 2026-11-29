@@ -65,7 +65,7 @@
     <string name="enable_console_rpc">Enable Games RPC</string>
     <string name="games_filter_all">All</string>
     <string name="apps_rpc_auto_detect_games">Detect games like Discord</string>
-    <string name="apps_rpc_auto_detect_games_desc">Show games Discord recognises as the real game, even if you haven\'t turned them on below. Restart the service to apply.</string>
+    <string name="apps_rpc_auto_detect_games_desc">Shows whatever game you open as the real game on your profile, like Discord does on PC. Needs usage access.</string>
     <string name="rpc_settings_button_configs">Button configuration for Media and AppDetection RPC</string>
     <string name="use_custom_buttons">Use Custom Buttons</string>
     <string name="use_custom_buttons_desc">Use Predefined buttons to show on Media and AppDetection RPC</string>

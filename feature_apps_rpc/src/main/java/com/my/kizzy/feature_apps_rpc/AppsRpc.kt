@@ -59,10 +59,7 @@ import com.my.kizzy.ui.components.AppsItem
 import com.my.kizzy.ui.components.BackButton
 import com.my.kizzy.ui.components.SearchBar
 import com.my.kizzy.ui.components.SwitchBar
-import com.my.kizzy.ui.components.preference.PreferenceSwitch
 import com.my.kizzy.ui.components.preference.PreferencesHint
-import com.my.kizzy.preference.Prefs
-import androidx.compose.material.icons.filled.SportsEsports
 
 @SuppressLint("MutableCollectionMutableState")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -170,20 +167,6 @@ fun AppsRPC(
                                     )
                                 )
                             }
-                        }
-                    }
-                    item {
-                        var autoDetectGames by remember {
-                            mutableStateOf(Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES, true])
-                        }
-                        PreferenceSwitch(
-                            title = stringResource(id = R.string.apps_rpc_auto_detect_games),
-                            description = stringResource(id = R.string.apps_rpc_auto_detect_games_desc),
-                            icon = Icons.Default.SportsEsports,
-                            isChecked = autoDetectGames,
-                        ) {
-                            autoDetectGames = !autoDetectGames
-                            Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES] = autoDetectGames
                         }
                     }
                     items(

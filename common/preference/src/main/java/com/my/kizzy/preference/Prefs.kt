@@ -142,6 +142,7 @@ object Prefs {
     const val LAST_RUN_CUSTOM_RPC = "last_run_custom_rpc"
     const val LANGUAGE = "language"
     const val ENABLED_APPS = "enabled_apps"
+    /** Games RPC "Detect games like Discord" switch: app detection also shows games that weren't ticked. */
     const val APPS_RPC_AUTO_DETECT_GAMES = "apps_rpc_auto_detect_games"
     const val ENABLED_MEDIA_APPS = "enabled_media_apps"
     const val ENABLED_EXPERIMENTAL_APPS = "enabled_experimental_apps"

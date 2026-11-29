@@ -74,6 +74,7 @@ class AppDetectionService : Service() {
     private lateinit var restartPendingIntent: PendingIntent
 
     private var runningPackage = ""
+    private var runningAutoDetect = false
     override fun onBind(intent: Intent): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == Constants.ACTION_STOP_SERVICE) {
@@ -119,7 +120,6 @@ class AppDetectionService : Service() {
         }
 
         val rpcButtons = getRpcButtons()
-        val autoDetectGames = Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES, true]
 
         // Load the games list on its own, so app detection doesn't wait for a download.
         scope.launch { gameMatcher = loadGameMatcher() }
@@ -130,6 +130,8 @@ class AppDetectionService : Service() {
                 if (queryUsageStats != null && queryUsageStats.size > 1) {
                     val packageName = getLatestPackageName(queryUsageStats)
                     if (packageName != null && packageName !in EXCLUDED_APPS) {
+                        // Read every pass, so the Games RPC switch applies without a restart.
+                        val autoDetectGames = Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES, false]
                         handleValidPackage(packageName, enabledPackages, rpcButtons, autoDetectGames)
                     }
                 }
@@ -200,11 +202,15 @@ class AppDetectionService : Service() {
         rpcButtons: RpcButtons,
         autoDetectGames: Boolean,
     ) {
-        if (packageName == runningPackage) return
+        if (packageName == runningPackage && autoDetectGames == runningAutoDetect) return
+        runningAutoDetect = autoDetectGames
         val userEnabled = packageName in enabledPackages
         val game = findGame(packageName, userEnabled, autoDetectGames)
         if (userEnabled || game != null) {
-            handleEnabledPackage(packageName, rpcButtons, game)
+            // Same app, only the switch changed, and the result is the same: keep the presence.
+            if (packageName != runningPackage || !kizzyRPC.isRpcRunning()) {
+                handleEnabledPackage(packageName, rpcButtons, game)
+            }
             runningPackage = packageName
         } else {
             handleDisabledPackage()

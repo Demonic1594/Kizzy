@@ -215,6 +215,9 @@ internal fun ComponentActivity.Kizzy(
                     serviceEnabled = AppUtils.customRpcRunning(),
                     selectedPlatform = viewModel.selectedPlatform.value,
                     availablePlatforms = viewModel.availablePlatforms.value,
+                    hasUsageAccess = usageAccessStatus.value,
+                    autoDetectRunning = AppUtils.appDetectionRunning() &&
+                        Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES, false],
                 )
             }
             animatedComposable(Routes.LANGUAGES) {

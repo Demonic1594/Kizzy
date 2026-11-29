@@ -13,6 +13,7 @@
 package com.my.kizzy.feature_console_rpc
 
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,6 +89,8 @@ fun GamesScreen(
     isSearchBarVisible: Boolean,
     selectedPlatform: String? = null,
     availablePlatforms: List<String> = GamePlatform.ALL,
+    hasUsageAccess: Boolean = false,
+    autoDetectRunning: Boolean = false,
 ) {
     var selected by remember {
         mutableStateOf("")
@@ -98,6 +101,7 @@ fun GamesScreen(
         mutableStateOf(serviceEnabled)
     }
     var searchText by remember { mutableStateOf("") }
+    var isAutoDetectRunning by remember { mutableStateOf(autoDetectRunning) }
 
     val intent = Intent(context, CustomRpcService::class.java)
     Scaffold(
@@ -183,6 +187,9 @@ fun GamesScreen(
                             when (isConsoleRpcRunning) {
                                 true -> {
                                     if (intent.hasExtra("RPC")) {
+                                        // Starting a picked game stops detection.
+                                        isAutoDetectRunning = false
+                                        Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES] = false
                                         Prefs[Prefs.LAST_RUN_CONSOLE_RPC] =
                                             intent.getStringExtra("RPC")
                                         context.stopService(
@@ -215,6 +222,41 @@ fun GamesScreen(
                                 )
                             }
                         }
+                        SwitchBar(
+                            title = stringResource(id = R.string.apps_rpc_auto_detect_games),
+                            isChecked = isAutoDetectRunning
+                        ) {
+                            when {
+                                // Detection reads the foreground app, which needs usage access.
+                                !isAutoDetectRunning && !hasUsageAccess ->
+                                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+
+                                !isAutoDetectRunning -> {
+                                    isAutoDetectRunning = true
+                                    isConsoleRpcRunning = false
+                                    Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES] = true
+                                    context.stopService(Intent(context, CustomRpcService::class.java))
+                                    context.stopService(Intent(context, MediaRpcService::class.java))
+                                    context.stopService(Intent(context, ExperimentalRpc::class.java))
+                                    context.startService(Intent(context, AppDetectionService::class.java))
+                                }
+
+                                else -> {
+                                    isAutoDetectRunning = false
+                                    Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES] = false
+                                    // Keep the service if Apps RPC still has apps ticked; it
+                                    // reads the switch live and drops unticked games.
+                                    if (Prefs[Prefs.ENABLED_APPS, "[]"] == "[]")
+                                        context.stopService(Intent(context, AppDetectionService::class.java))
+                                }
+                            }
+                        }
+                        Text(
+                            text = stringResource(id = R.string.apps_rpc_auto_detect_games_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                        )
                         PlatformFilterRow(
                             platforms = availablePlatforms,
                             selected = selectedPlatform,
