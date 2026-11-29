@@ -13,6 +13,7 @@
 package com.my.kizzy.feature_console_rpc
 
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,7 +22,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,6 +39,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.my.kizzy.domain.model.Game
+import com.my.kizzy.domain.model.GamePlatform
 import com.my.kizzy.domain.model.rpc.RpcConfig
 import com.my.kizzy.feature_rpc_base.services.AppDetectionService
 import com.my.kizzy.feature_rpc_base.services.CustomRpcService
@@ -82,6 +87,10 @@ fun GamesScreen(
     state: GamesState,
     serviceEnabled: Boolean,
     isSearchBarVisible: Boolean,
+    selectedPlatform: String? = null,
+    availablePlatforms: List<String> = GamePlatform.ALL,
+    hasUsageAccess: Boolean = false,
+    autoDetectRunning: Boolean = false,
 ) {
     var selected by remember {
         mutableStateOf("")
@@ -92,6 +101,7 @@ fun GamesScreen(
         mutableStateOf(serviceEnabled)
     }
     var searchText by remember { mutableStateOf("") }
+    var isAutoDetectRunning by remember { mutableStateOf(autoDetectRunning) }
 
     val intent = Intent(context, CustomRpcService::class.java)
     Scaffold(
@@ -177,6 +187,9 @@ fun GamesScreen(
                             when (isConsoleRpcRunning) {
                                 true -> {
                                     if (intent.hasExtra("RPC")) {
+                                        // Starting a picked game stops detection.
+                                        isAutoDetectRunning = false
+                                        Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES] = false
                                         Prefs[Prefs.LAST_RUN_CONSOLE_RPC] =
                                             intent.getStringExtra("RPC")
                                         context.stopService(
@@ -209,15 +222,66 @@ fun GamesScreen(
                                 )
                             }
                         }
+                        SwitchBar(
+                            title = stringResource(id = R.string.apps_rpc_auto_detect_games),
+                            isChecked = isAutoDetectRunning
+                        ) {
+                            when {
+                                // Detection reads the foreground app, which needs usage access.
+                                !isAutoDetectRunning && !hasUsageAccess ->
+                                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+
+                                !isAutoDetectRunning -> {
+                                    isAutoDetectRunning = true
+                                    isConsoleRpcRunning = false
+                                    Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES] = true
+                                    context.stopService(Intent(context, CustomRpcService::class.java))
+                                    context.stopService(Intent(context, MediaRpcService::class.java))
+                                    context.stopService(Intent(context, ExperimentalRpc::class.java))
+                                    context.startService(Intent(context, AppDetectionService::class.java))
+                                }
+
+                                else -> {
+                                    isAutoDetectRunning = false
+                                    Prefs[Prefs.APPS_RPC_AUTO_DETECT_GAMES] = false
+                                    // Keep the service if Apps RPC still has apps ticked; it
+                                    // reads the switch live and drops unticked games.
+                                    if (Prefs[Prefs.ENABLED_APPS, "[]"] == "[]")
+                                        context.stopService(Intent(context, AppDetectionService::class.java))
+                                }
+                            }
+                        }
+                        Text(
+                            text = stringResource(id = R.string.apps_rpc_auto_detect_games_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                        )
+                        PlatformFilterRow(
+                            platforms = availablePlatforms,
+                            selected = selectedPlatform,
+                            onSelect = { onEvent(UiEvent.SelectPlatform(it)) }
+                        )
                         LazyColumn {
                             items(state.games) { game ->
                                 SingleChoiceGameItem(
                                     game = game,
-                                    selected = game.game_title == selected
+                                    selected = game.selectionKey == selected
                                 ) { info ->
-                                    selected = game.game_title
+                                    selected = info.selectionKey
+                                    val gameId = info.applicationId
                                     val string = Json.encodeToString(
-                                        RpcConfig(
+                                        if (gameId != null) RpcConfig(
+                                            // A game from Discord's detectable list: send its real
+                                            // application id so the profile shows the actual game.
+                                            name = info.game_title,
+                                            applicationId = gameId,
+                                            timestampsStart = System.currentTimeMillis().toString(),
+                                            status = "dnd",
+                                            largeImg = info.large_image ?: "",
+                                            largeText = info.game_title,
+                                            type = "0",
+                                        ) else RpcConfig(
                                             name = info.platform,
                                             details = info.game_title,
                                             timestampsStart = System.currentTimeMillis().toString(),
@@ -237,6 +301,35 @@ fun GamesScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Identifies the selected game: detectable games by their id, presets by platform and title. */
+private val Game.selectionKey: String
+    get() = applicationId ?: "preset:$platform:$game_title"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlatformFilterRow(platforms: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)
+    ) {
+        item {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text(stringResource(id = R.string.games_filter_all)) }
+            )
+        }
+        items(platforms) { platform ->
+            FilterChip(
+                selected = selected == platform,
+                onClick = { onSelect(if (selected == platform) null else platform) },
+                label = { Text(platform) }
+            )
         }
     }
 }
@@ -305,14 +398,25 @@ fun SingleChoiceGameItem(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (game.platformGroups.isNotEmpty()) {
+                    Text(
+                        text = game.platformGroups.joinToString(" · "),
+                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            AsyncImage(
-                model = game.small_image,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape),
-                contentDescription = game.platform
-            )
+            if (game.small_image.isNotEmpty()) {
+                AsyncImage(
+                    model = game.small_image,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape),
+                    contentDescription = game.platform
+                )
+            }
         }
     }
 }

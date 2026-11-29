@@ -12,6 +12,8 @@
 package com.my.kizzy.data.remote
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.header
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
@@ -56,6 +58,23 @@ class ApiService @Inject constructor(
         }
     }
 
+    /**
+     * Discord's public list of detectable games. No token is needed. The body is
+     * large (over 13 MB uncompressed), so it is requested gzipped, with a longer
+     * timeout, and with the cached ETag so an unchanged list costs a 304.
+     */
+    suspend fun getDetectableGames(etag: String?) = runCatching {
+        client.get {
+            url(DETECTABLE_GAMES_URL)
+            header(HttpHeaders.AcceptEncoding, "gzip")
+            etag?.let { header(HttpHeaders.IfNoneMatch, it) }
+            timeout {
+                requestTimeoutMillis = 120_000
+                socketTimeoutMillis = 60_000
+            }
+        }
+    }
+
     suspend fun getUser(userid: String) = runCatching {
         client.get {
             url("$baseUrl/user/$userid")
@@ -72,5 +91,9 @@ class ApiService @Inject constructor(
         client.get {
             url("$githubBaseUrl/repos/dead8309/Kizzy/releases/latest")
         }
+    }
+
+    companion object {
+        const val DETECTABLE_GAMES_URL = "https://discord.com/api/v9/applications/detectable"
     }
 }

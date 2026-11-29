@@ -62,7 +62,10 @@
     <string name="dark_theme">Dark Theme</string>
     <string name="privacy_policy">Privacy Policy</string>
     <string name="privacy_policy_desc">Check the Privacy Policy</string>
-    <string name="enable_console_rpc">Enable Console RPC</string>
+    <string name="enable_console_rpc">Enable Games RPC</string>
+    <string name="games_filter_all">All</string>
+    <string name="apps_rpc_auto_detect_games">Detect games like Discord</string>
+    <string name="apps_rpc_auto_detect_games_desc">Shows whatever game you open as the real game on your profile, like Discord does on PC. Needs usage access.</string>
     <string name="rpc_settings_button_configs">Button configuration for Media and AppDetection RPC</string>
     <string name="use_custom_buttons">Use Custom Buttons</string>
     <string name="use_custom_buttons_desc">Use Predefined buttons to show on Media and AppDetection RPC</string>
@@ -109,8 +112,8 @@
     <string name="main_mediaRpc">Media RPC</string>
     <string name="main_mediaRpc_details">Kizzy allows you to share your current media activity on Discord, such as the song or video you\'re currently listening to or watching.</string>
     <string name="main_customRpc">Custom RPC</string>
-    <string name="main_consoleRpc">Console RPC</string>
-    <string name="main_consoleRpc_details">Kizzy allows you to use some predefined presets to set your presence on Discord.</string>
+    <string name="main_consoleRpc">Games RPC</string>
+    <string name="main_consoleRpc_details">Show any game Discord can detect, on PC, console or mobile, as your presence on Discord.</string>
     <string name="main_experimentalRpc">Experimental RPC</string>
     <string name="main_experimentalRpc_details">Experimental RPC is a feature in Kizzy that constantly switches between Apps RPC and Media RPC.</string>
     <string name="main_customRpc_details">Kizzy allows you to create your own fully customisable rich presence for Discord.</string>

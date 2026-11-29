@@ -17,4 +17,6 @@ sealed interface UiEvent {
     object CloseSearchBar: UiEvent
     object OpenSearchBar: UiEvent
     class Search(val query: String): UiEvent
+    /** Filter by a [com.my.kizzy.domain.model.GamePlatform] group, or null for all. */
+    class SelectPlatform(val platform: String?): UiEvent
 }
